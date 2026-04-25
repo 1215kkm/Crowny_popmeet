@@ -11,6 +11,8 @@ export type NearbyPost = {
   max_participants: number;
   status: string;
   location: unknown;
+  wait_minutes?: number;
+  created_at?: string;
 };
 
 export async function fetchNearbyPosts(lat: number, lng: number) {
@@ -32,6 +34,7 @@ export type NewPostInput = {
   meeting_place: string;
   meet_at: string; // ISO timestamptz
   max_participants: number;
+  wait_minutes: 0 | 15 | 30 | 60;
 };
 
 export async function createPost(input: NewPostInput) {
@@ -50,11 +53,21 @@ export async function createPost(input: NewPostInput) {
       meeting_place: input.meeting_place,
       meet_at: input.meet_at,
       max_participants: input.max_participants,
+      wait_minutes: input.wait_minutes,
     })
     .select()
     .single();
   if (error) throw error;
   return data;
+}
+
+export async function fetchPostsWorld(after?: string) {
+  const { data, error } = await supabase.rpc('posts_world', {
+    after: after ?? null,
+    page_size: 50,
+  });
+  if (error) throw error;
+  return (data ?? []) as NearbyPost[];
 }
 
 export async function fetchPost(id: string) {

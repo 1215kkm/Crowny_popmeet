@@ -10,7 +10,12 @@ export type KakaoMapCommand =
   | { type: 'setRadius'; lat: number; lng: number; radius_m: number }
   | {
       type: 'setPosts';
-      posts: { id: string; lat: number; lng: number; title?: string }[];
+      posts: { id: string; lat: number; lng: number; title?: string; radius_m?: number }[];
+    }
+  | { type: 'setMeeting'; lat: number; lng: number }
+  | {
+      type: 'setMembers';
+      members: { id: string; lat: number; lng: number; label?: string }[];
     }
   | { type: 'clear' };
 

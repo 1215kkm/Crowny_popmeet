@@ -40,6 +40,7 @@ export type Database = {
           meet_at: string;
           max_participants: number;
           status: 'open' | 'closed' | 'completed' | 'cancelled';
+          wait_minutes: number;
           created_at: string | null;
           closed_at: string | null;
         };

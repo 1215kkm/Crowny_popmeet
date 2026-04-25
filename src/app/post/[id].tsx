@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { useSession } from '@/features/auth/useSession';
 import { closePost, fetchPost, fetchPostParticipants } from '@/features/posts/api';
 import { useDecide, useRaiseHand } from '@/features/participations/hooks';
+import { hidePost } from '@/lib/hidden';
 
 export default function PostDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -28,11 +29,34 @@ export default function PostDetail() {
   if (!post.data) return null;
   const isHost = post.data.host_id === me;
   const mine = parts.data?.find((p) => p.user_id === me);
+  const isSelected = mine?.status === 'selected' || mine?.status === 'attended';
+  const showMeetEntry = (isHost || isSelected) && post.data.status === 'open';
 
   return (
     <SafeAreaView style={styles.root}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{post.data.title}</Text>
+        <View style={styles.topRow}>
+          <Text style={[styles.title, { flex: 1 }]}>{post.data.title}</Text>
+          {!isHost && !mine ? (
+            <Pressable
+              style={styles.muteBtn}
+              onPress={async () => {
+                if (id) await hidePost(id);
+                router.back();
+              }}
+            >
+              <Text style={styles.muteLabel}>이 글 무시</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {showMeetEntry ? (
+          <Pressable
+            style={styles.meetBtn}
+            onPress={() => router.push(`/meet/${id}`)}
+          >
+            <Text style={styles.meetBtnLabel}>📍 참가자 위치 보기</Text>
+          </Pressable>
+        ) : null}
         <Text style={styles.meta}>
           📍 {post.data.meeting_place} · 🕒 {new Date(post.data.meet_at).toLocaleString('ko-KR')}
         </Text>
@@ -219,4 +243,20 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   tinyLabel: { color: '#fff', fontSize: 12, fontWeight: '600' },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  muteBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: '#f0f0f0',
+  },
+  muteLabel: { color: '#666', fontSize: 12 },
+  meetBtn: {
+    marginTop: 8,
+    padding: 10,
+    borderRadius: 8,
+    backgroundColor: '#ecf3ff',
+    alignItems: 'center',
+  },
+  meetBtnLabel: { color: '#2f80ed', fontWeight: '700' },
 });

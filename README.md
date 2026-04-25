@@ -69,9 +69,27 @@ supabase/
 ## 개발
 
 ```bash
+# 모바일 앱
 yarn
-yarn start
+yarn start                  # iOS/Android (Expo Go)
+npx expo start --web        # 브라우저 미리보기
+
+# 관리자 페이지 (별도 Next.js 앱)
+cd admin
+cp .env.example .env.local  # 같은 Supabase URL/anon key + Kakao key
+npm install
+npm run dev                 # http://localhost:3030
 ```
+
+## 관리자 권한 부여
+
+`profiles.role='admin'` 로 직접 셋팅:
+
+```sql
+update public.profiles set role='admin' where phone='+82..';
+```
+
+관리자 페이지 4개 화면: 개요(메트릭) / 핫 지역(지도+그리드) / 사용자(검색·정지/해제) / 경고·노쇼율.
 
 ## 검증 시나리오
 

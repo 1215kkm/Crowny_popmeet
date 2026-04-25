@@ -43,6 +43,10 @@ const config: ExpoConfig = {
     'expo-notifications',
     'expo-image-picker',
   ],
+  web: {
+    bundler: 'metro',
+    output: 'single',
+  },
   extra: {
     supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,
     supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,

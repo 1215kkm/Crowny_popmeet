@@ -1,6 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { router } from 'expo-router';
 import { supabase } from './supabase';
 
 Notifications.setNotificationHandler({
@@ -46,4 +47,15 @@ export async function registerPushTokenAsync(): Promise<string | null> {
   }
 
   return token;
+}
+
+// Routes user to the relevant post when they tap a push notification.
+export function registerNotificationResponseListener() {
+  const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+    const data = response.notification.request.content.data as { postId?: string };
+    if (data?.postId) {
+      router.push(`/post/${data.postId}`);
+    }
+  });
+  return () => sub.remove();
 }

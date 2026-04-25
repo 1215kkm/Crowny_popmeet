@@ -13,6 +13,7 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KakaoMapView, KakaoMapHandle } from '@/components/map/KakaoMapView';
 import { RadiusSlider } from '@/components/post/RadiusSlider';
+import { WaitMinutesPicker, WaitMinutes } from '@/components/post/WaitMinutesPicker';
 import { getCurrentLatLng } from '@/lib/location';
 import { createPost } from '@/features/posts/api';
 
@@ -25,6 +26,7 @@ export default function NewPost() {
   const [body, setBody] = useState('');
   const [meeting, setMeeting] = useState('');
   const [radius, setRadius] = useState<500 | 1000 | 3000 | 5000>(1000);
+  const [waitMin, setWaitMin] = useState<WaitMinutes>(15);
   const [maxN, setMaxN] = useState('4');
   const [hours, setHours] = useState('1');
   const [busy, setBusy] = useState(false);
@@ -66,6 +68,7 @@ export default function NewPost() {
         meeting_place: meeting,
         meet_at: meetAt,
         max_participants,
+        wait_minutes: waitMin,
       });
       router.replace(`/post/${post.id}`);
     } catch (e: unknown) {
@@ -97,6 +100,9 @@ export default function NewPost() {
 
           <Text style={styles.label}>반경</Text>
           <RadiusSlider value={radius} onChange={setRadius} />
+
+          <Text style={styles.label}>약속 시간 후 대기</Text>
+          <WaitMinutesPicker value={waitMin} onChange={setWaitMin} />
 
           <Text style={styles.label}>제목</Text>
           <TextInput

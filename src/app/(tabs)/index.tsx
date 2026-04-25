@@ -18,12 +18,26 @@ import {
   type LatLng,
 } from '@/lib/location';
 import { useNearbyPosts } from '@/features/posts/useNearbyPosts';
+import { usePostsWorld } from '@/features/posts/usePostsWorld';
+import type { NearbyPost } from '@/features/posts/api';
+import { useHiddenPostIds } from '@/lib/hidden';
+
+type Mode = 'world' | 'time' | 'nearby';
+
+function parsePoint(loc: unknown): { lat: number; lng: number } | null {
+  if (typeof loc !== 'string') return null;
+  const m = /POINT\(([-0-9.]+)\s+([-0-9.]+)\)/i.exec(loc);
+  if (!m) return null;
+  return { lng: parseFloat(m[1]!), lat: parseFloat(m[2]!) };
+}
 
 export default function MapHome() {
   const mapRef = useRef<KakaoMapHandle>(null);
   const [me, setMe] = useState<LatLng | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [radius, setRadius] = useState<500 | 1000 | 3000 | 5000>(1000);
+  const [mode, setMode] = useState<Mode>('world');
+  const hidden = useHiddenPostIds();
 
   useEffect(() => {
     (async () => {
@@ -37,51 +51,104 @@ export default function MapHome() {
     })();
   }, []);
 
+  const nearby = useNearbyPosts(me?.lat, me?.lng);
+  const world = usePostsWorld();
+
+  const allPosts: NearbyPost[] = useMemo(() => {
+    if (mode === 'nearby') return nearby.data ?? [];
+    return (world.data?.pages ?? []).flat();
+  }, [mode, nearby.data, world.data]);
+
+  const visiblePosts = useMemo(
+    () => allPosts.filter((p) => !hidden.has(p.id)),
+    [allPosts, hidden],
+  );
+
+  // Sync map markers
+  useEffect(() => {
+    if (!mapReady) return;
+    if (mode === 'world' || mode === 'time') {
+      const markers = visiblePosts
+        .map((p) => {
+          const point = parsePoint(p.location);
+          if (!point) return null;
+          return {
+            id: p.id,
+            lat: point.lat,
+            lng: point.lng,
+            title: p.title,
+            radius_m: p.radius_m,
+          };
+        })
+        .filter((m): m is NonNullable<typeof m> => !!m);
+      mapRef.current?.send({ type: 'setPosts', posts: markers });
+    } else {
+      // nearby mode: just my radius
+      mapRef.current?.send({ type: 'setPosts', posts: [] });
+    }
+  }, [mode, visiblePosts, mapReady]);
+
   useEffect(() => {
     if (!mapReady || !me) return;
-    mapRef.current?.send({ type: 'setCenter', lat: me.lat, lng: me.lng, zoom: 4 });
     mapRef.current?.send({ type: 'setMe', lat: me.lat, lng: me.lng });
-    mapRef.current?.send({
-      type: 'setRadius',
-      lat: me.lat,
-      lng: me.lng,
-      radius_m: radius,
-    });
-  }, [mapReady, me, radius]);
+    if (mode === 'nearby') {
+      mapRef.current?.send({ type: 'setCenter', lat: me.lat, lng: me.lng, zoom: 4 });
+      mapRef.current?.send({
+        type: 'setRadius',
+        lat: me.lat,
+        lng: me.lng,
+        radius_m: radius,
+      });
+    } else if (mode === 'world') {
+      mapRef.current?.send({ type: 'setCenter', lat: me.lat, lng: me.lng, zoom: 9 });
+    }
+  }, [mapReady, me, radius, mode]);
 
-  const nearby = useNearbyPosts(me?.lat, me?.lng);
-  const filtered = useMemo(
-    () => (nearby.data ?? []).filter((p) => p.radius_m <= radius || true),
-    [nearby.data, radius],
-  );
+  const showingMap = mode !== 'time';
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
-      <View style={styles.mapWrap}>
-        <KakaoMapView
-          ref={mapRef}
-          onEvent={(e) => {
-            if (e.type === 'ready') setMapReady(true);
-            if (e.type === 'postTap') router.push(`/post/${e.id}`);
-          }}
-        />
-        <View style={styles.radiusBar} pointerEvents="box-none">
-          <RadiusSlider value={radius} onChange={setRadius} />
-        </View>
-        <Pressable
-          style={styles.fab}
-          onPress={() => router.push('/post/new')}
-        >
-          <Text style={styles.fabLabel}>+</Text>
-        </Pressable>
+      <View style={styles.modeRow}>
+        <ModeChip label="전체 지도" active={mode === 'world'} onPress={() => setMode('world')} />
+        <ModeChip label="시간순" active={mode === 'time'} onPress={() => setMode('time')} />
+        <ModeChip label="내 주변" active={mode === 'nearby'} onPress={() => setMode('nearby')} />
       </View>
-      <View style={styles.listWrap}>
-        <Text style={styles.sectionTitle}>내 주변 글</Text>
+
+      {showingMap ? (
+        <View style={styles.mapWrap}>
+          <KakaoMapView
+            ref={mapRef}
+            onEvent={(e) => {
+              if (e.type === 'ready') setMapReady(true);
+              if (e.type === 'postTap') router.push(`/post/${e.id}`);
+            }}
+          />
+          {mode === 'nearby' ? (
+            <View style={styles.radiusBar} pointerEvents="box-none">
+              <RadiusSlider value={radius} onChange={setRadius} />
+            </View>
+          ) : null}
+          <Pressable style={styles.fab} onPress={() => router.push('/post/new')}>
+            <Text style={styles.fabLabel}>+</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <View style={[styles.listWrap, !showingMap && { flex: 1 }]}>
+        <Text style={styles.sectionTitle}>
+          {mode === 'time' ? '시간순' : mode === 'world' ? '전체' : '내 주변'} ({visiblePosts.length})
+        </Text>
         <FlatList
-          data={filtered}
+          data={visiblePosts}
           keyExtractor={(p) => p.id}
           contentContainerStyle={styles.list}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+          onEndReachedThreshold={0.5}
+          onEndReached={() => {
+            if (mode !== 'nearby' && world.hasNextPage && !world.isFetchingNextPage) {
+              world.fetchNextPage();
+            }
+          }}
           renderItem={({ item }) => (
             <PostCard
               title={item.title}
@@ -94,17 +161,40 @@ export default function MapHome() {
           )}
           ListEmptyComponent={
             <Text style={styles.empty}>
-              아직 이 반경에 올라온 글이 없어요. 직접 글을 올려보세요!
+              {mode === 'nearby' ? '아직 이 반경에 글이 없어요.' : '글이 없어요.'}
             </Text>
           }
         />
+        {!showingMap ? (
+          <Pressable style={styles.fabFixed} onPress={() => router.push('/post/new')}>
+            <Text style={styles.fabLabel}>+</Text>
+          </Pressable>
+        ) : null}
       </View>
     </SafeAreaView>
   );
 }
 
+function ModeChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable style={[styles.modeChip, active && styles.modeChipActive]} onPress={onPress}>
+      <Text style={[styles.modeChipLabel, active && styles.modeChipLabelActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fff' },
+  modeRow: { flexDirection: 'row', gap: 8, padding: 12, paddingBottom: 0 },
+  modeChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: '#eee',
+  },
+  modeChipActive: { backgroundColor: '#2f80ed' },
+  modeChipLabel: { color: '#333', fontWeight: '600' },
+  modeChipLabelActive: { color: '#fff' },
   mapWrap: { flex: 1.1, position: 'relative' },
   radiusBar: {
     position: 'absolute',
@@ -115,12 +205,20 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 12,
     elevation: 3,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 6,
   },
   fab: {
+    position: 'absolute',
+    right: 16,
+    bottom: 16,
+    backgroundColor: '#2f80ed',
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+  },
+  fabFixed: {
     position: 'absolute',
     right: 16,
     bottom: 16,

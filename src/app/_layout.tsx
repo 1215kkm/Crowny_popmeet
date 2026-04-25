@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
 import { useSession } from '@/features/auth/useSession';
-import { registerPushTokenAsync } from '@/lib/push';
+import { registerPushTokenAsync, registerNotificationResponseListener } from '@/lib/push';
 
 export default function RootLayout() {
   const client = useMemo(() => new QueryClient(), []);
@@ -25,6 +25,11 @@ function RootNavigator() {
     if (session) registerPushTokenAsync();
   }, [session?.user.id]);
 
+  useEffect(() => {
+    if (!session) return;
+    return registerNotificationResponseListener();
+  }, [session?.user.id]);
+
   if (loading) return null;
 
   const isSignedIn = !!session;
@@ -36,6 +41,7 @@ function RootNavigator() {
         <Stack.Screen name="post/new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="post/[id]" />
         <Stack.Screen name="room/[id]" />
+        <Stack.Screen name="meet/[postId]" />
         <Stack.Screen name="review/[postId]" options={{ presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!isSignedIn}>

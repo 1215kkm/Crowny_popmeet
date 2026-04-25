@@ -18,7 +18,10 @@ export const kakaoMapHtml = (kakaoJsKey: string) => /* html */ `<!doctype html>
 <div id="map"></div>
 <script>
   (function () {
-    var map, meMarker, radiusCircle, postOverlays = {};
+    var map, meMarker, radiusCircle, meetingMarker;
+    var postOverlays = {};      // post markers
+    var postCircles  = {};      // post radius circles (world view)
+    var memberMarkers = {};     // live member pins (meet screen)
     var isReady = false, queue = [];
 
     function send(msg) {
@@ -60,28 +63,64 @@ export const kakaoMapHtml = (kakaoJsKey: string) => /* html */ `<!doctype html>
           radiusCircle.setMap(map);
           break;
         case 'setPosts':
-          Object.keys(postOverlays).forEach(function (k) {
-            postOverlays[k].setMap(null);
-          });
-          postOverlays = {};
+          Object.keys(postOverlays).forEach(function (k) { postOverlays[k].setMap(null); });
+          Object.keys(postCircles).forEach(function (k) { postCircles[k].setMap(null); });
+          postOverlays = {}; postCircles = {};
           (cmd.posts || []).forEach(function (p) {
-            var m = new kakao.maps.Marker({
-              position: new kakao.maps.LatLng(p.lat, p.lng),
-              title: p.title || '',
-            });
+            var ll = new kakao.maps.LatLng(p.lat, p.lng);
+            var m = new kakao.maps.Marker({ position: ll, title: p.title || '' });
             kakao.maps.event.addListener(m, 'click', function () {
               send({ type: 'postTap', id: p.id });
             });
             m.setMap(map);
             postOverlays[p.id] = m;
+            if (p.radius_m) {
+              var c = new kakao.maps.Circle({
+                center: ll, radius: p.radius_m,
+                strokeWeight: 1, strokeColor: '#2f80ed',
+                strokeOpacity: 0.5, fillColor: '#2f80ed', fillOpacity: 0.05,
+              });
+              c.setMap(map);
+              postCircles[p.id] = c;
+            }
+          });
+          break;
+        case 'setMeeting':
+          if (meetingMarker) meetingMarker.setMap(null);
+          meetingMarker = new kakao.maps.Marker({
+            position: new kakao.maps.LatLng(cmd.lat, cmd.lng),
+            zIndex: 50,
+          });
+          meetingMarker.setMap(map);
+          break;
+        case 'setMembers':
+          var seen = {};
+          (cmd.members || []).forEach(function (mem) {
+            seen[mem.id] = true;
+            var ll = new kakao.maps.LatLng(mem.lat, mem.lng);
+            if (memberMarkers[mem.id]) {
+              memberMarkers[mem.id].setPosition(ll);
+            } else {
+              var marker = new kakao.maps.Marker({
+                position: ll,
+                title: mem.label || '',
+                zIndex: 80,
+              });
+              marker.setMap(map);
+              memberMarkers[mem.id] = marker;
+            }
+          });
+          Object.keys(memberMarkers).forEach(function (k) {
+            if (!seen[k]) { memberMarkers[k].setMap(null); delete memberMarkers[k]; }
           });
           break;
         case 'clear':
-          Object.keys(postOverlays).forEach(function (k) {
-            postOverlays[k].setMap(null);
-          });
-          postOverlays = {};
+          Object.keys(postOverlays).forEach(function (k) { postOverlays[k].setMap(null); });
+          Object.keys(postCircles).forEach(function (k) { postCircles[k].setMap(null); });
+          Object.keys(memberMarkers).forEach(function (k) { memberMarkers[k].setMap(null); });
+          postOverlays = {}; postCircles = {}; memberMarkers = {};
           if (radiusCircle) { radiusCircle.setMap(null); radiusCircle = null; }
+          if (meetingMarker) { meetingMarker.setMap(null); meetingMarker = null; }
           break;
       }
     }
