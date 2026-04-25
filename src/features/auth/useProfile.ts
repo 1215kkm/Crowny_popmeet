@@ -11,7 +11,7 @@ export function useProfile() {
       const { data, error } = await supabase
         .from('profiles')
         .select(
-          'id, nickname, avatar_url, trust_score, warning_count, status, suspended_until',
+          'id, nickname, avatar_url, trust_score, warning_count, status, suspended_until, notify_radius_m',
         )
         .eq('id', session!.user.id)
         .single();

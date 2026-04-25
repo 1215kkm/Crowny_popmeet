@@ -7,6 +7,14 @@ import { useSession } from '@/features/auth/useSession';
 import { closePost, fetchPost, fetchPostParticipants } from '@/features/posts/api';
 import { useDecide, useRaiseHand } from '@/features/participations/hooks';
 import { hidePost } from '@/lib/hidden';
+import { PostMapPreview } from '@/components/post/PostMapPreview';
+
+function parsePoint(loc: unknown): { lat: number; lng: number } | null {
+  if (typeof loc !== 'string') return null;
+  const m = /POINT\(([-0-9.]+)\s+([-0-9.]+)\)/i.exec(loc);
+  if (!m) return null;
+  return { lng: parseFloat(m[1]!), lat: parseFloat(m[2]!) };
+}
 
 export default function PostDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -49,6 +57,19 @@ export default function PostDetail() {
             </Pressable>
           ) : null}
         </View>
+        {(() => {
+          const point = parsePoint(post.data.location);
+          if (!point || !id) return null;
+          return (
+            <PostMapPreview
+              postId={id}
+              hostLat={point.lat}
+              hostLng={point.lng}
+              radiusM={post.data.radius_m}
+              title={post.data.title}
+            />
+          );
+        })()}
         {showMeetEntry ? (
           <Pressable
             style={styles.meetBtn}

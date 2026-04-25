@@ -17,6 +17,7 @@ export type Database = {
           expo_push_token: string | null;
           last_location: unknown | null;
           last_seen_at: string | null;
+          notify_radius_m: 0 | 500 | 1000 | 3000 | 5000;
           created_at: string | null;
         };
         Insert: Partial<Database['public']['Tables']['profiles']['Row']> & {
